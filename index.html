@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Conway's Game of Life - Gosper Glider Gun</title>
+
+<style>
+body {
+    margin: 0;
+    padding: 20px;
+    background: #111;
+    color: #eee;
+    font-family: Arial, sans-serif;
+    text-align: center;
+}
+
+h1 {
+    margin-bottom: 10px;
+}
+
+#container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+canvas {
+    background: black;
+    border: 2px solid #555;
+    image-rendering: pixelated;
+}
+
+.controls {
+    margin-top: 15px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+button {
+    padding: 8px 16px;
+    font-size: 14px;
+    cursor: pointer;
+    border-radius: 5px;
+    border: none;
+}
+
+button:hover {
+    opacity: 0.8;
+}
+
+input[type="range"] {
+    width: 200px;
+}
+
+.panel {
+    margin-top: 15px;
+    background: #222;
+    padding: 15px;
+    border-radius: 8px;
+    text-align: left;
+    width: 320px;
+}
+
+.stat {
+    margin: 5px 0;
+}
+</style>
+
+</head>
+
+
+<body>
+
+<div id="container">
+
+<h1>Conway's Game of Life</h1>
+<h3>Gosper Glider Gun</h3>
+
+
+<canvas id="lifeCanvas"></canvas>
+
+
+<div class="controls">
+
+<button id="playBtn">
+Play
+</button>
+
+<button id="stepBtn">
+Step
+</button>
+
+<button id="resetBtn">
+Reset
+</button>
+
+
+<label>
+Speed:
+<input 
+type="range" 
+id="speedSlider"
+min="50"
+max="1000"
+value="300">
+</label>
+
+
+</div>
+
+
+
+<div class="panel">
+
+<div class="stat">
+Generation:
+<span id="generation">
+0
+</span>
+</div>
+
+
+<div class="stat">
+Population:
+<span id="population">
+0
+</span>
+</div>
+
+
+<div class="stat">
+State:
+<span id="state">
+Stable
+</span>
+</div>
+
+
+<div class="stat">
+Trend:
+<span id="trend">
+Unknown
+</span>
+</div>
+
+
+</div>
+
+
+</div>
+
+
+
+<script>
+
+
+// ===============================
+// Canvas Setup
+// ===============================
+
+
+const canvas =
+document.getElementById("lifeCanvas");
+
+
+const ctx =
+canvas.getContext("2d");
+
+
+
+const cellSize = 5;
+
+
+const cols = 160;
+const rows = 100;
+
+
+
+canvas.width =
+cols * cellSize;
+
+
+canvas.height =
+rows * cellSize;
+
+
+
+
+// ===============================
+// Game Variables
+// ===============================
+
+
+let grid;
+
+let generation = 0;
+
+let running = false;
+
+let timer = null;
+
+
+let speed = 300;
+
+
+
+let populationHistory = [];
+
+
+
+// ===============================
+// Create Empty Grid
+// ===============================
+
+
+function createGrid(){
+
+    let g = [];
+
+    for(let y=0;y<rows;y++){
+
+        g[y]=[];
+
+        for(let x=0;x<cols;x++){
+
+            g[y][x]=0;
+
+        }
+
+    }
+
+    return g;
+
+}
+// ===============================
+// Gosper Glider Gun Pattern
+// ===============================
+
+
+const gunPattern = [
+
+[24,0],
+
+[22,1],[24,1],
+
+[12,2],[13,2],[20,2],[21,2],[34,2],[35,2],
+
+[11,3],[15,3],[20,3],[21,3],[34,3],[35,3],
+
+[0,4],[1,4],[10,4],[16,4],[20,4],[21,4],
+
+[0,5],[1,5],[10,5],[14,5],[16,5],[17,5],[22,5],[24,5],
+
+[10,6],[16,6],[24,6],
+
+[11,7],[15,7],
+
+[12,8],[13,8]
+
+];
+
+
+
+// Offset position of gun
+// placed near upper-left with enough space
+
+const gunOffsetX = 10;
+const gunOffsetY = 10;
+
+
+
+
+// ===============================
+// Reset Game
+// ===============================
+
+
+function resetGame(){
+
+    grid = createGrid();
+
+
+    for(let cell of gunPattern){
+
+        let x = cell[0] + gunOffsetX;
+        let y = cell[1] + gunOffsetY;
+
+
+        if(
+            x>=0 &&
+            x<cols &&
+            y>=0 &&
+            y<rows
+        ){
+
+            grid[y][x]=1;
+
+        }
+
+    }
+
+
+    generation = 0;
+
+    populationHistory=[];
+
+
+    updateStats();
+
+
+    draw();
+
+}
+
+
+
+
+// ===============================
+// Draw Grid
+// ===============================
+
+
+function draw(){
+
+
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+
+    for(
+        let y=0;
+        y<rows;
+        y++
+    ){
+
+        for(
+            let x=0;
+            x<cols;
+            x++
+        ){
+
+
+            if(grid[y][x]){
+
+
+                ctx.fillStyle =
+                "#00ff88";
+
+
+                ctx.fillRect(
+                    x*cellSize,
+                    y*cellSize,
+                    cellSize,
+                    cellSize
+                );
+
+
+            }
+
+        }
+
+    }
+
+
+}
+
+
+
+// ===============================
+// Count Population
+// ===============================
+
+
+function countPopulation(){
+
+    let count=0;
+
+
+    for(let y=0;y<rows;y++){
+
+        for(let x=0;x<cols;x++){
+
+            if(grid[y][x]){
+
+                count++;
+
+            }
+
+        }
+
+    }
+
+
+    return count;
+
+}
+// ===============================
+// Count Neighbors
+// Conway B3/S23 Rules
+// ===============================
+
+
+function countNeighbors(x, y){
+
+    let count = 0;
+
+
+    for(let dy=-1; dy<=1; dy++){
+
+        for(let dx=-1; dx<=1; dx++){
+
+
+            if(dx===0 && dy===0){
+
+                continue;
+
+            }
+
+
+            let nx = x + dx;
+            let ny = y + dy;
+
+
+            // wrap around edges
+
+            if(nx < 0)
+                nx = cols - 1;
+
+            if(nx >= cols)
+                nx = 0;
+
+            if(ny < 0)
+                ny = rows - 1;
+
+            if(ny >= rows)
+                ny = 0;
+
+
+
+            count += grid[ny][nx];
+
+
+        }
+
+    }
+
+
+    return count;
+
+}
+
+
+
+
+
+// ===============================
+// Calculate Next Generation
+// B3/S23
+// ===============================
+
+
+function nextGeneration(){
+
+
+    let next = createGrid();
+
+
+
+    for(let y=0;y<rows;y++){
+
+
+        for(let x=0;x<cols;x++){
+
+
+            let neighbors =
+            countNeighbors(x,y);
+
+
+
+            if(grid[y][x]===1){
+
+
+                // Survival:
+                // 2 or 3 neighbors survive
+
+                if(
+                    neighbors===2 ||
+                    neighbors===3
+                ){
+
+                    next[y][x]=1;
+
+                }
+
+
+            }
+            else{
+
+
+                // Birth:
+                // exactly 3 neighbors
+
+                if(neighbors===3){
+
+                    next[y][x]=1;
+
+                }
+
+            }
+
+
+        }
+
+
+    }
+
+
+
+    grid = next;
+
+
+    generation++;
+
+
+    populationHistory.push(
+        countPopulation()
+    );
+
+
+    updateStats();
+
+
+    draw();
+
+
+}
+
+
+
+
+// ===============================
+// Step Button
+// ===============================
+
+
+document
+.getElementById("stepBtn")
+.addEventListener(
+"click",
+()=>{
+
+    nextGeneration();
+
+});
+
+
+
+
+// ===============================
+// Play / Pause
+// ===============================
+
+
+document
+.getElementById("playBtn")
+.addEventListener(
+"click",
+function(){
+
+
+    running = !running;
+
+
+    this.textContent =
+    running ? "Pause" : "Play";
+
+
+
+    if(running){
+
+        startLoop();
+
+    }
+    else{
+
+        stopLoop();
+
+    }
+
+
+});
+
+
+
+
+
+function startLoop(){
+
+
+    stopLoop();
+
+
+    timer=setInterval(
+
+        ()=>{
+
+            if(running){
+
+                nextGeneration();
+
+            }
+
+        },
+
+        speed
+
+    );
+
+
+}
+
+
+
+
+function stopLoop(){
+
+
+    if(timer){
+
+        clearInterval(timer);
+
+        timer=null;
+
+    }
+
+
+}
+
+
+
+
+
+
+// ===============================
+// Speed Slider
+// ===============================
+
+
+document
+.getElementById("speedSlider")
+.addEventListener(
+"input",
+function(){
+
+
+    speed =
+    Number(this.value);
+
+
+
+    if(running){
+
+        startLoop();
+
+    }
+
+
+});
+
+
+
+
+
+// ===============================
+// Reset Button
+// ===============================
+
+
+document
+.getElementById("resetBtn")
+.addEventListener(
+"click",
+()=>{
+
+
+    running=false;
+
+
+    document
+    .getElementById("playBtn")
+    .textContent="Play";
+
+
+    stopLoop();
+
+
+    resetGame();
+
+
+});
+// ===============================
+// Update Statistics Panel
+// ===============================
+
+
+function updateStats(){
+
+
+    let pop = countPopulation();
+
+
+    document
+    .getElementById("generation")
+    .textContent =
+    generation;
+
+
+
+    document
+    .getElementById("population")
+    .textContent =
+    pop;
+
+
+
+    analyzeTrend();
+
+
+}
+
+
+
+
+// ===============================
+// Population Trend Analysis
+// ===============================
+//
+// Compare recent population changes
+//
+// Growing:
+// population generally increases
+//
+// Dying:
+// population approaches zero
+//
+// Oscillating:
+// repeated rises/falls
+//
+
+
+
+function analyzeTrend(){
+
+
+    let trendElement =
+    document.getElementById("trend");
+
+
+    if(populationHistory.length < 10){
+
+
+        trendElement.textContent =
+        "Collecting data...";
+
+
+        return;
+
+    }
+
+
+
+    let recent =
+    populationHistory.slice(-10);
+
+
+
+    let increasing=true;
+
+    let decreasing=true;
+
+
+
+    for(let i=1;i<recent.length;i++){
+
+
+        if(recent[i] <= recent[i-1]){
+
+            increasing=false;
+
+        }
+
+
+        if(recent[i] >= recent[i-1]){
+
+            decreasing=false;
+
+        }
+
+
+    }
+
+
+
+    if(recent[recent.length-1]===0){
+
+
+        trendElement.textContent =
+        "Dying out";
+
+
+    }
+    else if(increasing){
+
+
+        trendElement.textContent =
+        "Growing";
+
+
+    }
+    else if(decreasing){
+
+
+        trendElement.textContent =
+        "Shrinking";
+
+
+    }
+    else{
+
+
+        trendElement.textContent =
+        "Oscillating";
+
+
+    }
+
+
+}
+
+
+
+// ===============================
+// Basic Oscillator Detection
+// ===============================
+//
+// Store recent generations
+// and compare population patterns
+//
+
+
+let stateHistory=[];
+
+
+
+function recordState(){
+
+
+    let state="";
+
+
+    for(let y=0;y<rows;y++){
+
+        for(let x=0;x<cols;x++){
+
+            state += grid[y][x];
+
+        }
+
+    }
+
+
+    stateHistory.push({
+
+        generation:generation,
+
+        state:state
+
+    });
+
+
+
+    if(stateHistory.length>100){
+
+        stateHistory.shift();
+
+    }
+
+
+
+}
+
+
+
+
+
+
+// Modify generation function
+// to record states
+
+const oldNextGeneration =
+nextGeneration;
+
+
+
+nextGeneration = function(){
+
+
+    oldNextGeneration();
+
+
+    recordState();
+
+
+    detectCycle();
+
+
+};
+
+
+
+
+
+// ===============================
+// Cycle Detection
+// ===============================
+
+
+function detectCycle(){
+
+
+    let stateLabel =
+    document.getElementById("state");
+
+
+    let current =
+    stateHistory[stateHistory.length-1];
+
+
+
+    for(
+        let i=0;
+        i<stateHistory.length-1;
+        i++
+    ){
+
+
+
+        if(
+            stateHistory[i].state === current.state
+        ){
+
+
+            let period =
+            current.generation -
+            stateHistory[i].generation;
+
+
+
+            if(period===1){
+
+
+                stateLabel.textContent =
+                "Static pattern detected at generation "
+                +
+                generation;
+
+
+            }
+            else{
+
+
+                stateLabel.textContent =
+                "Repeating pattern detected: period "
+                +
+                period
+                +
+                " (generation "
+                +
+                generation
+                +
+                ")";
+
+
+            }
+
+
+            return;
+
+
+        }
+
+
+    }
+
+
+
+    stateLabel.textContent =
+    "Changing";
+
+
+}
+// ===============================
+// Initialize Simulation
+// ===============================
+
+
+resetGame();
+
+
+// Record initial state
+
+recordState();
+
+
+// Initial drawing
+
+draw();
+
+
+
+// ===============================
+// Keyboard Controls (Optional)
+// ===============================
+//
+// Space:
+// Play / Pause
+//
+// Right Arrow:
+// Step one generation
+//
+
+
+document.addEventListener(
+"keydown",
+function(event){
+
+
+    if(event.code==="Space"){
+
+
+        document
+        .getElementById("playBtn")
+        .click();
+
+
+        event.preventDefault();
+
+
+    }
+
+
+
+    if(event.code==="ArrowRight"){
+
+
+        if(!running){
+
+            nextGeneration();
+
+        }
+
+
+    }
+
+
+});
+// ===============================
+// End of Script
+// ===============================
+
+
+</script>
+
+
+</body>
+</html>
